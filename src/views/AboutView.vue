@@ -1,4 +1,5 @@
 <script setup>
+import GliderLoader from '@/components/GliderLoader.vue'
 import { computed, ref, shallowRef, onMounted } from 'vue';
 // 移除静态导入，改为动态导入
 // import { MdPreview } from 'md-editor-v3';
@@ -41,9 +42,7 @@ onMounted(async () => {
   <main>
     <div class="about">
       <!-- 编辑器加载中显示加载提示 -->
-      <div v-if="!isEditorLoaded" class="loading-container">
-        <div class="loading">Loading...</div>
-      </div>
+      <GliderLoader v-if="!isEditorLoaded" />
       <!-- 编辑器加载完成后显示 -->
       <component v-else :is="MdPreview" editorId="preview-only" :modelValue="text" :theme="theme" />
     </div>

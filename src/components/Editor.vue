@@ -1,4 +1,5 @@
 <script setup>
+import GliderLoader from '@/components/GliderLoader.vue'
 import { ref, computed, reactive, onMounted, unref, shallowRef } from 'vue';
 import { useDark } from '@vueuse/core';
 import { useRoute, useRouter } from 'vue-router'
@@ -169,9 +170,7 @@ onMounted(async () => {
 
 <template>
     <!-- 编辑器加载中显示加载提示 -->
-    <div v-if="!isEditorLoaded" class="loading-container">
-        <div class="loading">Loading Editor...</div>
-    </div>
+    <GliderLoader v-if="!isEditorLoaded" />
     <!-- 编辑器加载完成后显示 -->
     <component v-else :is="MdEditor" v-model="text" :theme="theme" @onSave="save" />
 

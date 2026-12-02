@@ -1,4 +1,5 @@
 <script setup>
+import GliderLoader from '@/components/GliderLoader.vue'
 import { ref, computed, onMounted, nextTick, watch, onUnmounted, shallowRef } from 'vue';
 import instance from "@/utils/request";
 // 移除静态导入，改为动态导入
@@ -177,9 +178,7 @@ onUnmounted(() => {
 
 <template>
     <!-- 数据未加载完成时显示加载提示 -->
-    <div v-if="!isLoaded || !isEditorLoaded" class="loading-container">
-        <div class="loading">Loading...</div>
-    </div>
+    <GliderLoader v-if="!isLoaded || !isEditorLoaded" />
     <!-- 数据加载完成后显示内容 -->
     <div v-else class="detail-container">
         <!-- 文章内容区域 -->

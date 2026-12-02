@@ -1,4 +1,5 @@
 <script setup>
+import GliderLoader from '@/components/GliderLoader.vue'
 import { ref, onMounted } from 'vue'
 import instance from "@/utils/request";
 import { useRouter } from 'vue-router'
@@ -40,9 +41,7 @@ onMounted(() => {
 <template>
     <div class="tags-container">
         <!-- 加载状态 -->
-        <div v-if="loading" class="loading-container">
-            <div class="loading">Loading...</div>
-        </div>
+        <GliderLoader v-if="loading" />
         
         <!-- 标签列表 -->
         <div v-else class="tags-list">
