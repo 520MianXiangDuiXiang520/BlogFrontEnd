@@ -44,34 +44,51 @@ import Footar from './components/Footer.vue'
 
 .common-layout {
   display: flex;
-  position: absolute;
+  position: relative;
   flex-direction: column;
-  min-height: 100%;
+  min-height: 100vh;
   width: 100%;
+  overflow-x: clip;
 }
 
 
 .main {
   padding-top: 30px;
-  /* width: 100%; */
-  /* margin: 80px 140px 30px 140px; */
-  /* background-color: blueviolet; */
   margin-top: 80px;
   margin-bottom: 30px;
-  /* align-items: flex-end; */
   justify-content: center;
   display: flex;
+  width: 100%;
+  min-width: 0;
 }
 
 .view {
   width: 80%;
+  max-width: 1120px;
+  min-width: 0;
 }
 
 .footer {
-  /* position: fixed; */
   margin-top: auto;
   bottom: 0;
-  /* width: 100%; */
-  /* background-color: aqua; */
+  height: auto !important;
+  padding: 0;
+}
+
+@media (max-width: 768px) {
+  .header {
+    height: 54px !important;
+  }
+
+  .main {
+    margin-top: 54px;
+    margin-bottom: 16px;
+    padding: 14px 12px 20px;
+  }
+
+  .view {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 </style>

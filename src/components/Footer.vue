@@ -154,7 +154,7 @@ onMounted(() => {
     </footer>
 
     <!-- 管理员登录对话框 -->
-    <el-dialog v-model="adminLoginDialogVisible" title="AdminLogin" width="400" :close-on-click-modal="false">
+    <el-dialog v-model="adminLoginDialogVisible" title="AdminLogin" width="min(400px, 92vw)" :close-on-click-modal="false">
         <el-form>
             <el-form-item label="UserName">
                 <el-input v-model="adminLoginReq.username" autocomplete="off" />

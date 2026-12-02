@@ -1,5 +1,7 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import GliderLoader from '@/components/GliderLoader.vue'
+import { computed, ref, onMounted } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import instance from "@/utils/request";
 import { useRouter, useRoute } from 'vue-router'
 import { checkLogined, checkAuth } from "@/utils/auth"
@@ -8,40 +10,48 @@ import { storage } from '@/utils/storage'
 
 const router = useRouter()
 const route = useRoute()
+const isMobile = useMediaQuery('(max-width: 768px)')
+
 const totalSize = ref(0)
 const articles = ref([])
+const loading = ref(true)
 let needDeleteArticleId = 0;
 const deleteDialogVisible = ref(false);
-const articlecomponentKey = ref(0);
 const currentPage = ref(1);
 const pageSize = ref(15);
 const homeTag = ref(''); // 在首页选标签 不刷新页面
 
+const activeTagName = computed(() => {
+    const queryTag = typeof route.query.tag === 'string' ? route.query.tag : '';
+    return homeTag.value || queryTag;
+})
+
+const paginationLayout = computed(() =>
+    isMobile.value ? 'prev, pager, next' : 'total, sizes, prev, pager, next, jumper'
+)
+
 function articleListReq() {
+    loading.value = true;
     var api = "/article/list";
     var params = {
         page: currentPage.value,
         page_size: pageSize.value
     }
-    let tagName = route.query.tag;
-    if(!tagName || tagName == "") {
-        tagName = homeTag.value;
-    }
+    const tagName = activeTagName.value;
 
     if (tagName && tagName != "") {
         params.tag = getTagIdByTagName(tagName)
-        console.log(getTagIdByTagName(tagName));
     }
 
     instance.get(api, { params }).then((res) => {
         if (res["code"] == 200) {
             totalSize.value = res["TotalSize"];
-            articles.value = res["Articles"];
-            console.log(res)
-            articlecomponentKey.value++;
+            articles.value = res["Articles"] || [];
         }
     }).catch((err) => {
         console.log(err)
+    }).finally(() => {
+        loading.value = false;
     })
 }
 
@@ -50,9 +60,8 @@ const allTags = ref([]);
 async function tagsListReq() {
     var api = "/tag/list";
     await instance.get(api, {}).then((res) => {
-        console.log(res)
         if (res["code"] == 200) {
-            allTags.value = res["tags"]
+            allTags.value = res["tags"] || []
         }
     }).catch((err) => {
         console.log(err)
@@ -68,11 +77,8 @@ function getTagNameByTagId(id) {
 }
 
 function getTagIdByTagName(name) {
-    console.log(allTags.value);
     if (Array.isArray(allTags.value)) {
         const tag = allTags.value.find(tag => tag.name === name);
-        console.log(tag);
-
         return tag ? tag.id : null;
     }
     return null;
@@ -80,7 +86,6 @@ function getTagIdByTagName(name) {
 
 function goDetail(id) {
     router.push("/detail/" + id)
-    
 }
 
 function goEdit(id) {
@@ -88,12 +93,20 @@ function goEdit(id) {
 }
 
 async function goHomeWithTag(tagName) {
-    // await router.push("/?tag=" + tagName)
-    // window.location.reload();
+    if (!tagName) return;
     homeTag.value = tagName;
+    currentPage.value = 1;
     articles.value = [];
     articleListReq();
+}
 
+function clearTagFilter() {
+    homeTag.value = '';
+    currentPage.value = 1;
+    if (route.query.tag) {
+        router.replace({ path: '/' });
+    }
+    articleListReq();
 }
 
 function deleteArticle(id) {
@@ -109,7 +122,6 @@ function doDeleteArticleReq() {
     if (!checkAuth()) { return }
     var api = "/article/delete/" + needDeleteArticleId;
     instance.post(api, {}).then((res) => {
-        console.log(res)
         if (res["code"] == 200) {
             ElMessage.success("success!!!");
             deleteDialogVisible.value = false;
@@ -120,13 +132,15 @@ function doDeleteArticleReq() {
     })
 }
 
-function handlePageChange(page, pageSize) {
+function handlePageChange(page, size) {
     storage.set("cur_page", page);
-    storage.set("page_size", pageSize);
+    storage.set("page_size", size);
     articleListReq();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 async function getTagsAndArticles() {
+    loading.value = true;
     await tagsListReq();
     articleListReq();
 }
@@ -140,86 +154,260 @@ onMounted(() => {
 </script>
 
 <template>
-    <div class="article-item" v-for="article in articles" :key="articlecomponentKey">
-        <el-row class="article-info">
-            <el-col :span="24">
-                <el-row class="title" @click="goDetail(article['Id'])">
-                    <el-col :span="24">
-                        <h2>{{ article["name"] }}</h2>
-                    </el-col>
-                </el-row>
-                <el-row class="tags">
-                    <el-col :span="24">
-                        <span v-if="article['tag_ids']" v-for="tagId in article['tag_ids']"
-                            @click="goHomeWithTag(getTagNameByTagId(tagId))">{{
-                                getTagNameByTagId(tagId) }} <el-divider direction="vertical" border-style="dashed" /></span>
+    <div class="home-container">
+        <div v-if="activeTagName" class="active-tag-bar">
+            <span class="active-tag-label">标签筛选：#{{ activeTagName }}</span>
+            <button type="button" class="clear-tag-btn" @click="clearTagFilter">清除</button>
+        </div>
 
-                        <span v-else>NoTag <el-divider direction="vertical" border-style="dashed" /></span>
+        <GliderLoader v-if="loading" />
 
+        <template v-else>
+            <article class="article-item" v-for="article in articles" :key="article.Id">
+                <div class="article-info">
+                    <h2 class="title" @click="goDetail(article['Id'])">
+                        {{ article["name"] }}
+                    </h2>
+
+                    <div class="tags">
+                        <template v-if="article['tag_ids'] && article['tag_ids'].length">
+                            <span
+                                v-for="tagId in article['tag_ids']"
+                                :key="tagId"
+                                class="tag-chip"
+                                @click="goHomeWithTag(getTagNameByTagId(tagId))"
+                            >
+                                #{{ getTagNameByTagId(tagId) }}
+                            </span>
+                        </template>
+                        <span v-else class="tag-chip tag-chip-muted">NoTag</span>
+
+                        <span class="meta-dot" aria-hidden="true">·</span>
                         <el-text class="up-date" size="small">{{ formatDateByTimestamp(article['create_ts']) }}</el-text>
 
+                        <template v-if="checkLogined()">
+                            <span class="meta-dot" aria-hidden="true">·</span>
+                            <el-text class="up-date admin-action" size="small" type="primary"
+                                @click="goEdit(article['Id'])">编辑</el-text>
+                            <el-text class="up-date admin-action" size="small" type="danger"
+                                @click="deleteArticle(article['Id'])">删除</el-text>
+                        </template>
+                    </div>
 
-                        <el-divider v-if="checkLogined()" direction="vertical" />
-                        <el-text v-if="checkLogined()" class="up-date" size="small" type="primary"
-                            @click="goEdit(article['Id'])">编辑</el-text>
-                        <el-divider v-if="checkLogined()" direction="vertical" />
-                        <el-text v-if="checkLogined()" class="up-date" size="small" type="danger"
-                            @click="deleteArticle(article['Id'])">删除</el-text>
-                    </el-col>
-                </el-row>
+                    <div class="abstract" @click="goDetail(article['Id'])">
+                        <el-text size="default" class="abstract-text">{{ article["abstract"] }}</el-text>
+                    </div>
+                </div>
+            </article>
 
-                <el-row class="abstract" @click="goDetail(article['Id'])">
-                    <el-col :span="24">
-                        <el-text size="default">{{ article["abstract"] }}</el-text>
-                    </el-col>
-                </el-row>
-            </el-col>
-        </el-row>
-    </div>
-
-    <div class="demo-pagination-block pager">
-        <el-pagination :hide-on-single-page="true" v-model:current-page="currentPage" v-model:page-size="pageSize"
-            :page-sizes="[10, 15, 20, 25]" size="default" :disabled="false" :background="false"
-            layout="total, sizes, prev, pager, next, jumper" :total="totalSize" @change="handlePageChange" />
-    </div>
-
-    <!-- 删除确认 -->
-    <el-dialog v-model="deleteDialogVisible" title="删除确认" width="500" :before-close="handleDeletDailogClose">
-        <span>确认要删除这篇文章吗</span>
-        <template #footer>
-            <div class="dialog-footer">
-                <el-button @click="deleteDialogVisible = false">Cancel</el-button>
-                <el-button type="danger" @click="doDeleteArticleReq()">
-                    Delete
-                </el-button>
+            <div v-if="articles.length === 0" class="empty-articles">
+                暂无文章
             </div>
         </template>
-    </el-dialog>
 
+        <div class="demo-pagination-block pager" v-if="totalSize > pageSize">
+            <div v-if="isMobile" class="mobile-total">共 {{ totalSize }} 篇</div>
+            <el-pagination
+                :hide-on-single-page="true"
+                v-model:current-page="currentPage"
+                v-model:page-size="pageSize"
+                :page-sizes="[10, 15, 20, 25]"
+                :pager-count="isMobile ? 5 : 7"
+                :size="isMobile ? 'small' : 'default'"
+                :disabled="false"
+                :background="isMobile"
+                :layout="paginationLayout"
+                :total="totalSize"
+                @change="handlePageChange"
+            />
+        </div>
+
+        <!-- 删除确认 -->
+        <el-dialog v-model="deleteDialogVisible" title="删除确认" width="min(500px, 92vw)" :before-close="handleDeletDailogClose">
+            <span>确认要删除这篇文章吗</span>
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button @click="deleteDialogVisible = false">Cancel</el-button>
+                    <el-button type="danger" @click="doDeleteArticleReq()">
+                        Delete
+                    </el-button>
+                </div>
+            </template>
+        </el-dialog>
+    </div>
 </template>
 
+<style scoped>
+.home-container {
+    width: 100%;
+    min-width: 0;
+}
 
-
-<style>
-.pager {
+.active-tag-bar {
     display: flex;
-    justify-content: center;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    margin-bottom: 18px;
+    border-radius: 8px;
+    border: 1px solid var(--menuBorderColor);
+    font-size: 13.5px;
+    color: var(--bTextColor);
+}
+
+.active-tag-label {
+    color: var(--titleColor);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.clear-tag-btn {
+    border: 1px solid var(--menuBorderColor);
+    background: transparent;
+    color: var(--bTextColor);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
 }
 
 .article-item {
-    margin-bottom: 35px;
+    margin-bottom: 28px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--menuBorderColor);
 }
 
-.tags {
-    margin: 3px 0px 3px 0px;
+.article-item:last-of-type {
+    border-bottom: none;
+}
+
+.article-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
 }
 
 .title {
+    margin: 0;
     color: var(--titleColor);
     cursor: pointer;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.4;
+    word-break: break-word;
+    transition: opacity 0.2s ease;
+}
+
+.title:hover {
+    opacity: 0.85;
+}
+
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 13px;
+}
+
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    color: var(--titleColor);
+    background-color: var(--tagChipBg);
+    cursor: pointer;
+    transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.tag-chip-muted {
+    opacity: 0.65;
+    cursor: default;
+}
+
+.meta-dot {
+    opacity: 0.45;
+    user-select: none;
+}
+
+.admin-action {
+    cursor: pointer;
+    margin-left: 4px;
 }
 
 .abstract {
     cursor: pointer;
+    margin-top: 2px;
+}
+
+.abstract-text {
+    display: block;
+    line-height: 1.7;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+.empty-articles {
+    text-align: center;
+    padding: 48px 0;
+    opacity: 0.65;
+    font-size: 15px;
+}
+
+.pager {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+    width: 100%;
+    overflow-x: auto;
+}
+
+.mobile-total {
+    font-size: 12.5px;
+    color: var(--bTextColor);
+    opacity: 0.65;
+}
+
+@media (max-width: 768px) {
+    .article-item {
+        margin-bottom: 18px;
+        padding-bottom: 16px;
+    }
+
+    .title {
+        font-size: 18px;
+        line-height: 1.45;
+    }
+
+    .tags {
+        gap: 6px 6px;
+    }
+
+    .tag-chip {
+        padding: 3px 9px;
+        font-size: 12px;
+    }
+
+    .abstract-text {
+        font-size: 14px;
+        line-height: 1.65;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .pager {
+        margin-top: 12px;
+    }
 }
 </style>

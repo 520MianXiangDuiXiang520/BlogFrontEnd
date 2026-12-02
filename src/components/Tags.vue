@@ -69,6 +69,16 @@ onMounted(() => {
     padding: 30px 20px;
 }
 
+@media (max-width: 768px) {
+    .tags-container {
+        padding: 12px 4px;
+    }
+
+    .tags-list {
+        gap: 12px 14px;
+    }
+}
+
 .loading-container {
     display: flex;
     justify-content: center;

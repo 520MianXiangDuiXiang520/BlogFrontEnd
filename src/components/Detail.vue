@@ -2,147 +2,138 @@
 import GliderLoader from '@/components/GliderLoader.vue'
 import { ref, computed, onMounted, nextTick, watch, onUnmounted, shallowRef } from 'vue';
 import instance from "@/utils/request";
-// 移除静态导入，改为动态导入
-// import { MdPreview, MdCatalog } from 'md-editor-v3';
-// import 'md-editor-v3/lib/preview.css';
-import { useDark } from '@vueuse/core';
+import { useDark, useMediaQuery } from '@vueuse/core';
 import { useRoute } from 'vue-router'
 
 const route = useRoute()
 
 const dark = useDark();
 const theme = computed(() => dark.value ? 'dark' : 'default');
+const isMobile = useMediaQuery('(max-width: 768px)');
 
 const id = 'preview-only';
 const text = ref(`# this is test page`);
-const isLoaded = ref(false); // 标记是否加载完成
-const isCatalogVisible = ref(true); // 目录是否可见
-const isInitialized = ref(false); // 是否已初始化
-const catalogRef = ref(null); // 目录容器引用
-const currentHeading = ref(''); // 当前高亮的标题
-const catalogHeight = ref('calc(100vh - 120px)'); // 目录高度
+const isLoaded = ref(false);
+const isCatalogVisible = ref(false);
+const catalogRef = ref(null);
+const catalogItems = ref([]);
+const currentHeading = ref('');
+const showBackToTop = ref(false);
 
 // 动态导入 md-editor-v3 组件
 const MdPreview = shallowRef(null);
-const MdCatalog = shallowRef(null);
 const isEditorLoaded = ref(false);
 
-// 加载编辑器
 const loadEditor = async () => {
     try {
-        // 先配置 KaTeX
         const { configureKatex } = await import('@/utils/katex');
         await configureKatex();
-        
-        // 再加载 markdown 编辑器
-        const { MdPreview: Preview, MdCatalog: Catalog } = await import('md-editor-v3');
+
+        const { MdPreview: Preview } = await import('md-editor-v3');
         await import('md-editor-v3/lib/preview.css');
         MdPreview.value = Preview;
-        MdCatalog.value = Catalog;
         isEditorLoaded.value = true;
     } catch (error) {
         console.error('Failed to load md-editor-v3:', error);
     }
 };
 
-// 获取目录数据
-const getCatalogData = () => {
-    const headings = document.querySelectorAll('.md-editor-previewOnly h1, .md-editor-previewOnly h2, .md-editor-previewOnly h3, .md-editor-previewOnly h4, .md-editor-previewOnly h5, .md-editor-previewOnly h6');
-    return Array.from(headings).map((heading, index) => {
-        const level = parseInt(heading.tagName.charAt(1));
-        const text = heading.textContent;
-        const id = heading.id || `heading-${index}`;
-        if (!heading.id) {
-            heading.id = id;
-        }
-        return { level, text, id };
+const refreshCatalog = () => {
+    nextTick(() => {
+        const headings = document.querySelectorAll('.md-editor-previewOnly h1, .md-editor-previewOnly h2, .md-editor-previewOnly h3, .md-editor-previewOnly h4, .md-editor-previewOnly h5, .md-editor-previewOnly h6');
+        catalogItems.value = Array.from(headings).map((heading, index) => {
+            const level = parseInt(heading.tagName.charAt(1), 10);
+            const title = heading.textContent || '';
+            const headingId = heading.id || `heading-${index}`;
+            if (!heading.id) {
+                heading.id = headingId;
+            }
+            return { level, text: title, id: headingId };
+        });
+        updateCurrentHeading();
     });
 };
 
-// 切换目录显示状态
 const toggleCatalog = () => {
     isCatalogVisible.value = !isCatalogVisible.value;
-};
-
-// 滚动到指定标题
-const scrollToHeading = (id) => {
-    const element = document.getElementById(id);
-    if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (isCatalogVisible.value) {
+        scrollActiveCatalogItemIntoView();
     }
 };
 
-// 监听滚动，更新当前高亮的标题和目录高度
+const closeCatalog = () => {
+    isCatalogVisible.value = false;
+};
+
+const handleKeydown = (e) => {
+    if (e.key === 'Escape' && isCatalogVisible.value) {
+        closeCatalog();
+    }
+};
+
+const scrollActiveCatalogItemIntoView = () => {
+    nextTick(() => {
+        const activeElement = document.querySelector('.catalog-item.active');
+        if (activeElement && catalogRef.value) {
+            const catalogList = catalogRef.value.querySelector('.catalog-list');
+            if (!catalogList) return;
+            const listHeight = catalogList.getBoundingClientRect().height;
+            const targetScroll = activeElement.offsetTop - (listHeight / 2) + (activeElement.offsetHeight / 2);
+
+            catalogList.scrollTo({
+                top: Math.max(0, targetScroll),
+                behavior: 'smooth'
+            });
+        }
+    });
+};
+
+const scrollToHeading = (headingId) => {
+    const element = document.getElementById(headingId);
+    if (element) {
+        const headerOffset = isMobile.value ? 66 : 78;
+        const targetTop = element.getBoundingClientRect().top + window.scrollY - headerOffset;
+        window.scrollTo({
+            top: Math.max(0, targetTop),
+            behavior: 'smooth'
+        });
+    }
+    closeCatalog();
+};
+
+const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
 const updateCurrentHeading = () => {
-    const headings = document.querySelectorAll('.md-editor-previewOnly h1, .md-editor-previewOnly h2, .md-editor-previewOnly h3, .md-editor-previewOnly h4, .md-editor-previewOnly h5, .md-editor-previewOnly h6');
     const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-    
+    showBackToTop.value = scrollTop > 360;
+
+    const headings = document.querySelectorAll('.md-editor-previewOnly h1, .md-editor-previewOnly h2, .md-editor-previewOnly h3, .md-editor-previewOnly h4, .md-editor-previewOnly h5, .md-editor-previewOnly h6');
     let current = '';
     headings.forEach((heading) => {
         const rect = heading.getBoundingClientRect();
-        if (rect.top <= 100) { // 距离顶部100px时认为是当前标题
+        if (rect.top <= 110) {
             current = heading.id;
         }
     });
-    
+
     if (current !== currentHeading.value) {
         currentHeading.value = current;
-        // 自动滚动目录到当前标题
-        nextTick(() => {
-            const activeElement = document.querySelector(`.catalog-item.active`);
-            if (activeElement && catalogRef.value) {
-                // 计算滚动位置，让当前标题显示在目录中间
-                const catalogList = catalogRef.value.querySelector('.catalog-list');
-                const activeRect = activeElement.getBoundingClientRect();
-                const catalogRect = catalogList.getBoundingClientRect();
-                const catalogHeight = catalogRect.height;
-                const activeTop = activeElement.offsetTop;
-                const scrollTop = activeTop - (catalogHeight / 2) + (activeElement.offsetHeight / 2);
-                
-                catalogList.scrollTo({
-                    top: Math.max(0, scrollTop),
-                    behavior: 'smooth'
-                });
-            }
-        });
-    }
-    
-    // 动态调整目录高度
-    updateCatalogHeight();
-};
-
-// 更新目录高度
-const updateCatalogHeight = () => {
-    const viewportHeight = window.innerHeight;
-    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-    const documentHeight = document.documentElement.scrollHeight;
-    const footerHeight = 60; // footer高度
-    const headerHeight = 60; // header高度
-    
-    // 如果页面内容不足以滚动到底部，目录高度为视口高度减去header
-    if (documentHeight <= viewportHeight) {
-        catalogHeight.value = `calc(100vh - ${headerHeight}px)`;
-    } else {
-        // 如果页面可以滚动，根据滚动位置动态调整
-        const remainingScroll = documentHeight - viewportHeight - scrollTop;
-        if (remainingScroll <= footerHeight) {
-            // 接近底部时，为footer留出空间
-            catalogHeight.value = `calc(100vh - ${headerHeight + footerHeight}px)`;
-        } else {
-            // 正常滚动时，只减去header高度
-            catalogHeight.value = `calc(100vh - ${headerHeight}px)`;
+        if (isCatalogVisible.value) {
+            scrollActiveCatalogItemIntoView();
         }
     }
 };
 
 function articleDetailReq() {
-    var api = "/article/detail/"+route.params.id;
-    var params = {}
+    isLoaded.value = false;
+    isCatalogVisible.value = false;
+    var api = "/article/detail/" + route.params.id;
 
     instance
         .get(api)
         .then((res) => {
-            console.log(res);
             if (res["code"] === 200) {
                 text.value = res["text"];
             } else {
@@ -154,25 +145,29 @@ function articleDetailReq() {
             text.value = "Error loading the article.";
         })
         .finally(() => {
-            isLoaded.value = true; // 数据加载完成
-            // 等待DOM更新后添加滚动监听
+            isLoaded.value = true;
             nextTick(() => {
-                window.addEventListener('scroll', updateCurrentHeading);
-                updateCurrentHeading(); // 初始化当前标题和目录高度
-                isInitialized.value = true; // 标记为已初始化
+                refreshCatalog();
             });
         });
 }
 
+watch(() => route.params.id, () => {
+    if (isEditorLoaded.value) {
+        articleDetailReq();
+    }
+});
+
 onMounted(async () => {
-    // 先加载编辑器，再加载文章数据
+    window.addEventListener('scroll', updateCurrentHeading, { passive: true });
+    window.addEventListener('keydown', handleKeydown);
     await loadEditor();
     articleDetailReq();
-})
+});
 
-// 组件卸载时移除事件监听
 onUnmounted(() => {
     window.removeEventListener('scroll', updateCurrentHeading);
+    window.removeEventListener('keydown', handleKeydown);
 });
 </script>
 
@@ -182,24 +177,46 @@ onUnmounted(() => {
     <!-- 数据加载完成后显示内容 -->
     <div v-else class="detail-container">
         <!-- 文章内容区域 -->
-        <div class="article-content" :class="{ 'catalog-expanded': isCatalogVisible && isInitialized }">
-            <component :is="MdPreview" :editorId="id" :modelValue="text" :theme="theme" />
+        <div class="article-content">
+            <component
+                :is="MdPreview"
+                :editorId="id"
+                :modelValue="text"
+                :theme="theme"
+                @onHtmlChanged="refreshCatalog"
+            />
         </div>
-        
-        <!-- 目录区域 -->
-        <div class="catalog-container" :class="{ 'catalog-collapsed': !isCatalogVisible && isInitialized }" :style="{ height: catalogHeight }">
-            <!-- 目录切换按钮 -->
-            <div class="catalog-toggle" @click="toggleCatalog">
-                <span v-if="isCatalogVisible">‹</span>
-                <span v-else>›</span>
-            </div>
-            
-            <!-- 目录内容 -->
-            <div v-show="isCatalogVisible || !isInitialized" class="catalog-content" ref="catalogRef">
-                <div class="catalog-title">目录</div>
+
+        <!-- 目录遮罩 -->
+        <transition name="fade-backdrop">
+            <div
+                v-if="isCatalogVisible && catalogItems.length > 0"
+                class="catalog-backdrop"
+                @click="closeCatalog"
+            ></div>
+        </transition>
+
+        <!-- 目录抽屉 -->
+        <aside
+            v-if="catalogItems.length > 0"
+            class="catalog-container"
+            :class="{ 'catalog-collapsed': !isCatalogVisible }"
+        >
+            <div class="catalog-content" ref="catalogRef">
+                <div class="catalog-header">
+                    <div class="catalog-title">目录</div>
+                    <button
+                        type="button"
+                        class="catalog-close"
+                        aria-label="关闭目录"
+                        @click="closeCatalog"
+                    >
+                        ×
+                    </button>
+                </div>
                 <div class="catalog-list">
                     <div
-                        v-for="item in getCatalogData()"
+                        v-for="item in catalogItems"
                         :key="item.id"
                         class="catalog-item"
                         :class="{
@@ -212,6 +229,36 @@ onUnmounted(() => {
                     </div>
                 </div>
             </div>
+        </aside>
+
+        <!-- 右下角悬浮操作区（目录 + 回到顶部） -->
+        <div class="floating-fab-group">
+            <button
+                v-show="showBackToTop"
+                type="button"
+                class="floating-fab"
+                aria-label="回到顶部"
+                @click="scrollToTop"
+            >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 19V5" />
+                    <path d="m5 12 7-7 7 7" />
+                </svg>
+            </button>
+            <button
+                v-if="catalogItems.length > 0"
+                type="button"
+                class="floating-fab floating-fab-toc"
+                aria-label="打开文章目录"
+                @click="toggleCatalog"
+            >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="4" y1="6" x2="20" y2="6" />
+                    <line x1="4" y1="12" x2="15" y2="12" />
+                    <line x1="4" y1="18" x2="18" y2="18" />
+                </svg>
+                <span class="floating-fab-label">目录</span>
+            </button>
         </div>
     </div>
 </template>
@@ -221,56 +268,53 @@ onUnmounted(() => {
     display: flex;
     position: relative;
     min-height: 100vh;
+    width: 100%;
+    min-width: 0;
 }
 
 .article-content {
     flex: 1;
     padding: 20px;
+    width: 100%;
     max-width: 100%;
-    transition: max-width 0.3s ease;
+    min-width: 0;
 }
 
-.article-content.catalog-expanded {
-    max-width: calc(100% - 300px);
+.catalog-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.42);
+    z-index: 1090;
+    backdrop-filter: blur(2px);
+}
+
+.fade-backdrop-enter-active,
+.fade-backdrop-leave-active {
+    transition: opacity 0.22s ease;
+}
+
+.fade-backdrop-enter-from,
+.fade-backdrop-leave-to {
+    opacity: 0;
 }
 
 .catalog-container {
     position: fixed;
+    top: 0;
     right: 0;
-    top: 60px; /* 为顶部导航栏留出空间 */
-    width: 280px;
-    background-color: var(--bPageBgColor);
-    z-index: 1000;
-    transition: transform 0.3s ease, height 0.3s ease;
+    bottom: 0;
+    width: min(320px, 82vw);
+    max-width: 82vw;
+    background-color: var(--surfaceCardBg);
+    border-left: 1px solid var(--menuBorderColor);
+    box-shadow: -8px 0 28px rgba(0, 0, 0, 0.2);
+    z-index: 1100;
+    transition: transform 0.26s ease;
 }
 
 .catalog-collapsed {
-    transform: translateX(280px);
-}
-
-.catalog-toggle {
-    position: absolute;
-    left: -40px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 40px;
-    height: 80px;
-    background-color: var(--bPageBgColor);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    border-radius: 8px 0 0 8px;
-    font-size: 20px;
-    font-weight: bold;
-    color: var(--bTextColor);
-    z-index: 1001;
-    transition: all 0.3s ease;
-}
-
-.catalog-toggle:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    transform: translateY(-50%) translateX(-2px);
+    transform: translateX(100%);
+    pointer-events: none;
 }
 
 .catalog-content {
@@ -280,23 +324,49 @@ onUnmounted(() => {
     overflow: hidden;
 }
 
+.catalog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 16px 12px 20px;
+    border-bottom: 1px solid var(--menuBorderColor);
+}
+
 .catalog-title {
-    padding: 20px 20px 10px 20px;
     font-size: 16px;
-    font-weight: bold;
-    background-color: var(--bPageBgColor);
+    font-weight: 700;
     color: var(--bTextColor);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.catalog-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--menuBorderColor);
+    background: transparent;
+    color: var(--bTextColor);
+    font-size: 20px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.catalog-close:hover {
+    background-color: var(--surfaceHoverBg);
 }
 
 .catalog-list {
     flex: 1;
     overflow-y: auto;
-    padding: 10px 0;
+    padding: 10px 0 24px;
+    -webkit-overflow-scrolling: touch;
 }
 
 .catalog-item {
-    padding: 8px 20px;
+    padding: 9px 18px;
     cursor: pointer;
     transition: background-color 0.2s ease;
     white-space: nowrap;
@@ -308,7 +378,7 @@ onUnmounted(() => {
 }
 
 .catalog-item:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: var(--surfaceHoverBg);
 }
 
 .catalog-item.active {
@@ -316,54 +386,77 @@ onUnmounted(() => {
     font-weight: 600;
 }
 
-/* 不同级别的标题缩进 */
 .catalog-item.level-1 {
-    padding-left: 20px;
+    padding-left: 18px;
     font-weight: bold;
 }
 
 .catalog-item.level-2 {
-    padding-left: 30px;
+    padding-left: 26px;
 }
 
 .catalog-item.level-3 {
-    padding-left: 40px;
+    padding-left: 36px;
     font-size: 13px;
 }
 
 .catalog-item.level-4 {
-    padding-left: 50px;
-    font-size: 12px;
+    padding-left: 46px;
+    font-size: 12.5px;
 }
 
 .catalog-item.level-5 {
-    padding-left: 60px;
+    padding-left: 54px;
     font-size: 12px;
 }
 
 .catalog-item.level-6 {
-    padding-left: 70px;
+    padding-left: 62px;
     font-size: 12px;
 }
 
-.loading-container {
+.floating-fab-group {
+    position: fixed;
+    right: 24px;
+    bottom: 28px;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    z-index: 1050;
+}
+
+.floating-fab {
+    display: inline-flex;
     align-items: center;
-    min-height: 100vh;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--menuBorderColor);
+    background-color: var(--surfaceCardBg);
+    color: var(--bTextColor);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
-.loading {
-    font-size: 18px;
-    color: #666;
+.floating-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
 }
 
-/* 暗色主题下的特殊样式 */
-@media (prefers-color-scheme: dark) {
-    .catalog-item.active {
-        color: #34d399;
-        font-weight: 600;
-    }
+.floating-fab-toc {
+    padding: 0 14px;
+    color: var(--titleColor);
+}
+
+.floating-fab-label {
+    line-height: 1;
 }
 
 /* 滚动条样式 */
@@ -376,32 +469,94 @@ onUnmounted(() => {
 }
 
 .catalog-list::-webkit-scrollbar-thumb {
-    background-color: #ccc;
+    background-color: #999;
     border-radius: 3px;
 }
 
-.catalog-list::-webkit-scrollbar-thumb:hover {
-    background-color: #999;
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-    .catalog-container {
-        width: 250px;
-        height: calc(100vh - 120px); /* 保持与桌面版一致的高度计算 */
-    }
-    
-    .catalog-collapsed {
-        transform: translateX(250px);
-    }
-    
-    .article-content.catalog-expanded {
-        max-width: calc(100% - 250px);
-    }
-}
-
-/* 保留原有样式 */
+/* 保留原有预览背景并加固响应式 Markdown 排版 */
 .md-editor-previewOnly {
     background-color: var(--bPageBgColor);
+    width: 100%;
+    max-width: 100%;
+}
+
+:deep(.md-editor-preview h1),
+:deep(.md-editor-preview h2),
+:deep(.md-editor-preview h3),
+:deep(.md-editor-preview h4),
+:deep(.md-editor-preview h5),
+:deep(.md-editor-preview h6) {
+    scroll-margin-top: 76px;
+}
+
+:deep(.md-editor-preview img) {
+    max-width: 100%;
+    height: auto;
+}
+
+:deep(.md-editor-preview pre) {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+:deep(.md-editor-preview table) {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+:deep(.md-editor-preview a),
+:deep(.md-editor-preview p code),
+:deep(.md-editor-preview li code) {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+@media (max-width: 768px) {
+    .article-content {
+        padding: 4px 2px 72px;
+    }
+
+    .floating-fab-group {
+        right: 16px;
+        bottom: 24px;
+    }
+
+    :deep(.md-editor-preview-wrapper) {
+        padding: 4px 2px;
+    }
+
+    :deep(.md-editor-preview) {
+        font-size: 15px;
+        line-height: 1.75;
+        word-break: break-word;
+    }
+
+    :deep(.md-editor-preview h1) {
+        font-size: 1.55em;
+        line-height: 1.35;
+    }
+
+    :deep(.md-editor-preview h2) {
+        font-size: 1.32em;
+        line-height: 1.4;
+    }
+
+    :deep(.md-editor-preview h3) {
+        font-size: 1.15em;
+    }
+
+    :deep(.md-editor-preview pre code) {
+        font-size: 12.5px;
+    }
+
+    :deep(.md-editor-preview blockquote) {
+        margin-left: 0;
+        margin-right: 0;
+        padding-left: 12px;
+    }
 }
 </style>

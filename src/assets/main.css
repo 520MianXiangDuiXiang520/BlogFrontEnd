@@ -5,6 +5,9 @@
   --bTextColor: #191919;
   --menuBorderColor: #CFD3DC;
   --titleColor: #7B5D2B;
+  --tagChipBg: rgba(123, 93, 43, 0.1);
+  --surfaceCardBg: #ffffff;
+  --surfaceHoverBg: rgba(0, 0, 0, 0.05);
 }
 
 html.dark {
@@ -12,12 +15,22 @@ html.dark {
   --bTextColor: #E5EAF3;
   --menuBorderColor: #414243;
   --titleColor:#84a2d4;
+  --tagChipBg: rgba(132, 162, 212, 0.16);
+  --surfaceCardBg: #14181f;
+  --surfaceHoverBg: rgba(255, 255, 255, 0.08);
 }
 
 body {
   display: flex;
   background-color: var(--bPageBgColor);
   color: var(--bTextColor);
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  width: 100%;
+  min-width: 0;
 }
 
 .use-bgc{
@@ -48,4 +61,26 @@ body {
 
 html.dark .jb-canvas-embed-frame {
   color-scheme: dark;
+}
+
+.md-editor-preview iframe:not(.jb-canvas-embed-frame) {
+  max-width: 100%;
+}
+
+@media (max-width: 680px) {
+  .jb-canvas-embed {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 10px;
+  }
+
+  .jb-canvas-embed-frame {
+    min-width: 640px;
+  }
+
+  .md-editor-preview iframe:not(.jb-canvas-embed-frame) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
 }

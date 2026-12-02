@@ -104,8 +104,6 @@ function easeOutBack(t) {
 function getPalette(dark) {
   if (dark) {
     return {
-      paper: '#14181f',
-      paperVignette: 'rgba(132, 162, 212, 0.05)',
       gridLine: 'rgba(132, 162, 212, 0.11)',
       gridDot: 'rgba(132, 162, 212, 0.22)',
       cellFill: '#eef3fa',
@@ -116,8 +114,6 @@ function getPalette(dark) {
     }
   }
   return {
-    paper: '#fbf8f2',
-    paperVignette: 'rgba(123, 93, 43, 0.045)',
     gridLine: 'rgba(123, 93, 43, 0.10)',
     gridDot: 'rgba(123, 93, 43, 0.22)',
     cellFill: '#7B5D2B',
@@ -197,15 +193,8 @@ function render(now) {
   ctx.save()
   ctx.scale(dpr, dpr)
 
-  // Soft paper canvas backdrop
-  ctx.fillStyle = pal.paper
-  ctx.fillRect(0, 0, W, H)
-
-  const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, W * 0.08, W * 0.5, H * 0.5, W * 0.72)
-  grad.addColorStop(0, 'rgba(0,0,0,0)')
-  grad.addColorStop(1, pal.paperVignette)
-  ctx.fillStyle = grad
-  ctx.fillRect(0, 0, W, H)
+  // Transparent canvas background
+  ctx.clearRect(0, 0, W, H)
 
   // Grid geometry
   const pad = Math.round(W * 0.1)
@@ -388,24 +377,16 @@ onBeforeUnmount(() => {
 }
 
 .glider-loader-sheet {
-  padding: 10px;
-  border-radius: 12px;
-  background: #fbf8f2;
-  border: 1px solid rgba(123, 93, 43, 0.16);
-  box-shadow:
-    0 14px 30px -20px rgba(47, 58, 72, 0.45),
-    0 2px 6px rgba(47, 58, 72, 0.07);
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.3s ease, border-color 0.3s ease;
-}
-
-.glider-loader-sheet:hover {
-  transform: translateY(-1px);
 }
 
 .glider-loader-canvas {
   display: block;
-  border-radius: 6px;
+  background: transparent;
 }
 
 .glider-loader-status {
@@ -416,13 +397,5 @@ onBeforeUnmount(() => {
   letter-spacing: 0.05em;
   opacity: 0.85;
   user-select: none;
-}
-
-.glider-loader.is-dark .glider-loader-sheet {
-  background: #14181f;
-  border-color: rgba(132, 162, 212, 0.22);
-  box-shadow:
-    0 18px 36px -20px rgba(0, 0, 0, 0.78),
-    0 1px 4px rgba(0, 0, 0, 0.45);
 }
 </style>
