@@ -31,3 +31,21 @@ body {
 .space-12{
   margin-bottom: 12px;
 }
+
+.jb-canvas-embed {
+  margin: 16px 0;
+  width: 100%;
+}
+
+.jb-canvas-embed-frame {
+  display: block;
+  width: 100%;
+  height: 420px;
+  border: 0;
+  background: transparent;
+  color-scheme: light;
+}
+
+html.dark .jb-canvas-embed-frame {
+  color-scheme: dark;
+}
