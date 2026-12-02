@@ -104,8 +104,6 @@ function easeOutBack(t) {
 function getPalette(dark) {
   if (dark) {
     return {
-      gridLine: 'rgba(132, 162, 212, 0.11)',
-      gridDot: 'rgba(132, 162, 212, 0.22)',
       cellFill: '#eef3fa',
       cellBorn: '#9dc0f5',
       cellStroke: 'rgba(255, 255, 255, 0.16)',
@@ -114,8 +112,6 @@ function getPalette(dark) {
     }
   }
   return {
-    gridLine: 'rgba(123, 93, 43, 0.10)',
-    gridDot: 'rgba(123, 93, 43, 0.22)',
     cellFill: '#7B5D2B',
     cellBorn: '#9a7538',
     cellStroke: 'rgba(72, 52, 20, 0.22)',
@@ -203,31 +199,6 @@ function render(now) {
   const gap = Math.max(2.5, pitch * 0.13)
   const cellSize = pitch - gap
   const radius = Math.max(1.5, cellSize * 0.08)
-
-  // Subtle architectural grid lines & intersection dots
-  ctx.strokeStyle = pal.gridLine
-  ctx.lineWidth = 1
-  for (let i = 0; i <= GRID_SIZE; i++) {
-    const p = Math.round(pad + i * pitch) + 0.5
-    ctx.beginPath()
-    ctx.moveTo(p, pad)
-    ctx.lineTo(p, pad + boardSize)
-    ctx.stroke()
-
-    ctx.beginPath()
-    ctx.moveTo(pad, p)
-    ctx.lineTo(pad + boardSize, p)
-    ctx.stroke()
-  }
-
-  ctx.fillStyle = pal.gridDot
-  for (let y = 0; y <= GRID_SIZE; y++) {
-    for (let x = 0; x <= GRID_SIZE; x++) {
-      ctx.beginPath()
-      ctx.arc(pad + x * pitch, pad + y * pitch, 1, 0, Math.PI * 2)
-      ctx.fill()
-    }
-  }
 
   // Draw fading ghost trails first
   for (let y = 0; y < GRID_SIZE; y++) {
