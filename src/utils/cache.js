@@ -7,6 +7,19 @@ const cacheStore = new Map();
 const inflightStore = new Map();
 let detailPrefetched = false;
 
+// 消费 index.html 中提前发起的首屏请求（只用一次）；失败或非 200 时回退到正常请求，保持原有报错提示行为
+function takePrefetched(key, fetcher) {
+  const store = typeof window !== 'undefined' ? window.__JB_PREFETCH__ : null;
+  const prefetched = store && store[key];
+  if (!prefetched) {
+    return Promise.resolve().then(fetcher);
+  }
+  delete store[key];
+  return prefetched
+    .then((res) => (res && res.code === 200 ? res : fetcher()))
+    .catch(() => fetcher());
+}
+
 function getOrFetch(key, ttlMs, fetcher) {
   const cached = cacheStore.get(key);
   if (cached && cached.expiresAt > Date.now()) {
@@ -18,8 +31,7 @@ function getOrFetch(key, ttlMs, fetcher) {
     return inflight;
   }
 
-  const promise = Promise.resolve()
-    .then(fetcher)
+  const promise = takePrefetched(key, fetcher)
     .then((res) => {
       if (res && res.code === 200) {
         cacheStore.set(key, { data: res, expiresAt: Date.now() + ttlMs });

@@ -7,7 +7,33 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>JuneBlog</title>
-  
+  <script>
+    // 首屏数据提前请求：与 JS/CSS 下载并行，而不是等入口脚本执行后才发起（消除一整轮串行往返）
+    // 结果由 src/utils/cache.js 按缓存 key 消费；任何异常都会回退为正常的 axios 请求
+    (function () {
+      try {
+        var P = window.__JB_PREFETCH__ = {};
+        var path = location.pathname;
+        var get = function (u) {
+          return fetch(u, { credentials: 'include' }).then(function (r) { return r.json(); });
+        };
+        var ls = function (k, d) {
+          try { var v = JSON.parse(localStorage.getItem(k)); return v ? v : d; } catch (e) { return d; }
+        };
+        if (path === '/' || path === '/index.html') {
+          P['tags'] = get('/api/tag/list');
+          if (!/[?&]tag=/.test(location.search)) {
+            var page = ls('cur_page', 1), size = ls('page_size', 15);
+            P['list:' + page + ':' + size + ':'] = get('/api/article/list?page=' + page + '&page_size=' + size);
+          }
+        }
+        var m = path.match(/^\/detail\/(\d+)\/?$/);
+        if (m) {
+          P['detail:' + m[1]] = get('/api/article/detail/' + m[1]);
+        }
+      } catch (e) { }
+    })();
+  </script>
 </head>
 
 <body>
