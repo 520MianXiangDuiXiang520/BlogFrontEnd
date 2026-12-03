@@ -1,20 +1,41 @@
-import { useCookies } from "vue3-cookies";
-import { ElMessage } from "element-plus";
-import { useRouter } from 'vue-router'
+import { errorMsg } from '@/utils/msg';
+import router from '@/router';
 
+export function getCookie(name) {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return '';
+  }
+  const prefix = `${encodeURIComponent(name)}=`;
+  const parts = document.cookie.split('; ');
+  for (const part of parts) {
+    if (part.startsWith(prefix)) {
+      try {
+        return decodeURIComponent(part.slice(prefix.length));
+      } catch {
+        return part.slice(prefix.length);
+      }
+    }
+  }
+  return '';
+}
 
-const { cookies } = useCookies();
+export function removeCookie(name) {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  document.cookie = `${encodeURIComponent(name)}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+}
 
 export function checkLogined() {
-    let session = cookies.get("SESSION_ID");
-    return (session && session != "");
+  const session = getCookie('SESSION_ID');
+  return Boolean(session && session !== '');
 }
 
 export function checkAuth() {
-    if (checkLogined()) {
-        return true;
-    }
-    ElMessage.error("please login...");
-    useRouter().push('/')
+  if (checkLogined()) {
+    return true;
+  }
+  errorMsg('please login...');
+  router.push('/');
+  return false;
 }
-

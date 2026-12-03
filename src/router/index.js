@@ -1,7 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
-import AboutView from '../views/AboutView.vue'
-import EasterEggView from '../views/EasterEggView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -64,7 +62,7 @@ const router = createRouter({
     {
       path: '/easter-egg',
       name: 'easter-egg',
-      component: EasterEggView
+      component: () => import('../views/EasterEggView.vue')
     }
   ]
 })

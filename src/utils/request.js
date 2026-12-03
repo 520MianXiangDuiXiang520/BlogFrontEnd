@@ -1,10 +1,17 @@
 import axios from "axios";
-import { ElMessage } from "element-plus";
-import { debounce } from "lodash-es";
+import { errorMsg } from "@/utils/msg";
 import { removeEmptyInObj } from "@/utils/common";
 
-const debounceErr = debounce(msg => {
-    ElMessage.error(msg);
+function debounce(fn, delay) {
+    let timer = null;
+    return (...args) => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+    };
+}
+
+const debounceErr = debounce((msg) => {
+    errorMsg(msg);
 }, 200);
 
 const instance = axios.create({
@@ -30,12 +37,11 @@ instance.interceptors.request.use(
 // 添加响应拦截器
 instance.interceptors.response.use(
     function (response) {
-        console.log(response);
         let appCode = response.data.code;
-        if(appCode != 200) {
+        if (appCode != 200) {
             debounceErr(response.data.msg);
-        } 
-        
+        }
+
         return response.data;
     },
     function (error) {

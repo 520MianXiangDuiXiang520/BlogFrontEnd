@@ -4,6 +4,13 @@ import { ref, computed, onMounted, nextTick, watch, onUnmounted, shallowRef } fr
 import instance from "@/utils/request";
 import { useDark, useMediaQuery } from '@vueuse/core';
 import { useRoute } from 'vue-router'
+import {
+    configureMarkdownBase,
+    configureHighlight,
+    configureKatex,
+    detectMarkdownFeatures
+} from '@/utils/katex';
+import { getArticleDetailCached } from '@/utils/cache';
 
 const route = useRoute()
 
@@ -12,30 +19,48 @@ const theme = computed(() => dark.value ? 'dark' : 'default');
 const isMobile = useMediaQuery('(max-width: 768px)');
 
 const id = 'preview-only';
-const text = ref(`# this is test page`);
+const text = ref('');
 const isLoaded = ref(false);
 const isCatalogVisible = ref(false);
 const catalogRef = ref(null);
 const catalogItems = ref([]);
 const currentHeading = ref('');
 const showBackToTop = ref(false);
+const hasMermaid = ref(false);
+const hasKatex = ref(false);
+const hasCodeBlock = ref(false);
 
-// 动态导入 md-editor-v3 组件
+const previewKey = computed(
+    () => `${route.params.id}-${hasKatex.value ? 1 : 0}-${hasMermaid.value ? 1 : 0}-${hasCodeBlock.value ? 1 : 0}`
+);
+
+// 动态导入 md-editor-v3 预览组件（不含 KaTeX）
 const MdPreview = shallowRef(null);
 const isEditorLoaded = ref(false);
+let editorCorePromise = null;
+let activeLoadSeq = 0;
 
-const loadEditor = async () => {
-    try {
-        const { configureKatex } = await import('@/utils/katex');
-        await configureKatex();
-
-        const { MdPreview: Preview } = await import('md-editor-v3');
-        await import('md-editor-v3/lib/preview.css');
-        MdPreview.value = Preview;
-        isEditorLoaded.value = true;
-    } catch (error) {
-        console.error('Failed to load md-editor-v3:', error);
+const ensurePreviewCore = () => {
+    if (isEditorLoaded.value) {
+        return Promise.resolve();
     }
+    if (!editorCorePromise) {
+        editorCorePromise = (async () => {
+            try {
+                const [, previewMod] = await Promise.all([
+                    configureMarkdownBase(),
+                    import('md-editor-v3/lib/es/MdPreview.mjs'),
+                    import('md-editor-v3/lib/preview.css')
+                ]);
+                MdPreview.value = previewMod.default;
+                isEditorLoaded.value = true;
+            } catch (error) {
+                editorCorePromise = null;
+                console.error('Failed to load md-editor-v3 preview:', error);
+            }
+        })();
+    }
+    return editorCorePromise;
 };
 
 const refreshCatalog = () => {
@@ -126,63 +151,85 @@ const updateCurrentHeading = () => {
     }
 };
 
-function articleDetailReq() {
+async function loadArticleAndPreview(articleId) {
+    const seq = ++activeLoadSeq;
     isLoaded.value = false;
     isCatalogVisible.value = false;
-    var api = "/article/detail/" + route.params.id;
+    catalogItems.value = [];
 
-    instance
-        .get(api)
-        .then((res) => {
-            if (res["code"] === 200) {
-                text.value = res["text"];
-            } else {
-                text.value = "Failed to load the article. Please try again.";
-            }
-        })
+    // 进入路由立即发正文接口（带短时缓存），与轻量的 MdPreview 子路径并行加载
+    const articlePromise = getArticleDetailCached(articleId, () =>
+        instance.get("/article/detail/" + articleId)
+    )
+        .then((res) => (res["code"] === 200 ? res["text"] : "Failed to load the article. Please try again."))
         .catch((err) => {
             console.log(err);
-            text.value = "Error loading the article.";
-        })
-        .finally(() => {
-            isLoaded.value = true;
-            nextTick(() => {
-                refreshCatalog();
-            });
+            return "Error loading the article.";
         });
+
+    const previewPromise = ensurePreviewCore();
+    const articleText = await articlePromise;
+    if (seq !== activeLoadSeq) return;
+
+    const features = detectMarkdownFeatures(articleText);
+    hasMermaid.value = features.hasMermaid;
+    hasKatex.value = features.hasKatex;
+    hasCodeBlock.value = features.hasCodeBlock;
+
+    // 仅按正文实际需要并行加载本地 Highlight.js / KaTeX（彻底消除 unpkg.com 外链）
+    await Promise.all([
+        previewPromise,
+        features.hasCodeBlock ? configureHighlight() : Promise.resolve(),
+        features.hasKatex ? configureKatex() : Promise.resolve()
+    ]);
+    if (seq !== activeLoadSeq) return;
+
+    text.value = articleText;
+    isLoaded.value = true;
+    nextTick(() => {
+        refreshCatalog();
+    });
 }
 
-watch(() => route.params.id, () => {
-    if (isEditorLoaded.value) {
-        articleDetailReq();
+// 进入详情路由立即发起正文请求
+loadArticleAndPreview(route.params.id);
+
+watch(() => route.params.id, (nextId) => {
+    if (nextId) {
+        loadArticleAndPreview(nextId);
     }
 });
 
-onMounted(async () => {
+onMounted(() => {
     window.addEventListener('scroll', updateCurrentHeading, { passive: true });
     window.addEventListener('keydown', handleKeydown);
-    await loadEditor();
-    articleDetailReq();
 });
 
 onUnmounted(() => {
+    activeLoadSeq++;
     window.removeEventListener('scroll', updateCurrentHeading);
     window.removeEventListener('keydown', handleKeydown);
 });
 </script>
 
 <template>
-    <!-- 数据未加载完成时显示加载提示 -->
-    <GliderLoader v-if="!isLoaded || !isEditorLoaded" />
+    <!-- 数据未加载完成时显示加载提示，并预留首屏高度避免页脚跳动 -->
+    <div v-if="!isLoaded || !isEditorLoaded" class="detail-loading-stage">
+        <GliderLoader />
+    </div>
     <!-- 数据加载完成后显示内容 -->
     <div v-else class="detail-container">
         <!-- 文章内容区域 -->
         <div class="article-content">
             <component
                 :is="MdPreview"
+                :key="previewKey"
                 :editorId="id"
                 :modelValue="text"
                 :theme="theme"
+                :noMermaid="!hasMermaid"
+                :noKatex="!hasKatex"
+                :noHighlight="!hasCodeBlock"
                 @onHtmlChanged="refreshCatalog"
             />
         </div>
@@ -264,6 +311,15 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.detail-loading-stage {
+    min-height: calc(100vh - 140px);
+    min-height: calc(100dvh - 140px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
 .detail-container {
     display: flex;
     position: relative;

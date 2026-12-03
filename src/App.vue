@@ -1,47 +1,24 @@
 <script setup>
-import { RouterLink, RouterView } from 'vue-router'
-// import Home from './components/Home.vue'
+import { RouterView } from 'vue-router'
 import Menu from './components/Menu.vue'
-import Footar from './components/Footer.vue'
-
+import Footer from './components/Footer.vue'
 </script>
 
 <template>
   <div class="common-layout">
-    <el-container>
-      <el-header class="header">
-
-        <Menu />
-
-      </el-header>
-      <el-main class="main">
-        <RouterView class="view" />
-        <!-- <Home /> -->
-      </el-main>
-      <el-footer class="footer">
-        <Footar />
-      </el-footer>
-    </el-container>
+    <header class="header">
+      <Menu />
+    </header>
+    <main class="main">
+      <RouterView class="view" />
+    </main>
+    <div class="footer-shell">
+      <Footer />
+    </div>
   </div>
 </template>
 
 <style scoped>
-.header {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  z-index: 1000;
-  justify-content: space-between;
-  align-items: center;
-  padding-left: 0px;
-  padding-right: 0px;
-}
-
-.menu {
-  width: 100%;
-}
-
 .common-layout {
   display: flex;
   position: relative;
@@ -51,9 +28,17 @@ import Footar from './components/Footer.vue'
   overflow-x: clip;
 }
 
+.header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 60px;
+  z-index: 1000;
+}
 
 .main {
-  padding-top: 30px;
+  padding: 30px 20px 20px;
   margin-top: 80px;
   margin-bottom: 30px;
   justify-content: center;
@@ -68,16 +53,14 @@ import Footar from './components/Footer.vue'
   min-width: 0;
 }
 
-.footer {
+.footer-shell {
   margin-top: auto;
-  bottom: 0;
-  height: auto !important;
-  padding: 0;
+  width: 100%;
 }
 
 @media (max-width: 768px) {
   .header {
-    height: 54px !important;
+    height: 54px;
   }
 
   .main {

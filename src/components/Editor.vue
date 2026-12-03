@@ -5,7 +5,8 @@ import { useDark } from '@vueuse/core';
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from "element-plus";
 import instance from "@/utils/request";
-import { checkAuth } from "@/utils/auth"
+import { checkAuth } from "@/utils/auth";
+import { invalidateArticleCache, invalidateTagCache } from "@/utils/cache";
 
 const buttonRef = ref()
 const popoverRef = ref()
@@ -77,6 +78,7 @@ function newArticleReq() {
     instance.post(api, form).then((res) => {
         console.log(res)
         if (res["code"] == 200) {
+            invalidateArticleCache(editorModeNew ? null : articleId);
             ElMessage.success("success!!!");
             router.push('/');
             drawer.value = false;
@@ -136,6 +138,7 @@ function newTagReq() {
     instance.post(api,  param).then((res) => {
         console.log(res)
         if (res["code"] == 200) {
+            invalidateTagCache();
             tagsListReq();
         }
     }).catch((err) => {
