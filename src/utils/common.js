@@ -1,5 +1,3 @@
-import { ElMessage } from "element-plus";
-
 /**
  * 去掉对象中的空字符串、空数组、空对象
  * @param {Object} obj 传入的对象数据 eg: {a:1,b:''}

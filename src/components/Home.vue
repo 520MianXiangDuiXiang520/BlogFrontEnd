@@ -8,6 +8,8 @@ import { formatDateByTimestamp } from '@/utils/date'
 import { storage } from '@/utils/storage'
 import { successMsg } from '@/utils/msg'
 import {
+    consumeInitialArticleList,
+    consumeInitialTagList,
     getArticleListCached,
     getTagListCached,
     invalidateArticleCache,
@@ -204,13 +206,32 @@ function handlePageSizeChange(event) {
 
 async function initHomeData() {
     if (activeTagName.value) {
-        loading.value = true;
-        await tagsListReq();
+        const initTags = consumeInitialTagList();
+        if (initTags) {
+            allTags.value = initTags["tags"] || [];
+            tagsLoaded.value = true;
+        } else {
+            loading.value = true;
+            await tagsListReq();
+        }
         articleListReq();
     } else {
-        // 默认首页并行请求：文章列表先返回即先展示，标签随后补齐
-        articleListReq();
-        tagsListReq();
+        // 优先同步消费服务端内联的初始数据，直接完成首屏渲染（零闪烁、零额外请求）
+        const initList = consumeInitialArticleList({ page: currentPage.value, page_size: pageSize.value });
+        const initTags = consumeInitialTagList();
+        if (initList) {
+            totalSize.value = initList["TotalSize"];
+            articles.value = initList["Articles"] || [];
+            loading.value = false;
+        } else {
+            articleListReq();
+        }
+        if (initTags) {
+            allTags.value = initTags["tags"] || [];
+            tagsLoaded.value = true;
+        } else {
+            tagsListReq();
+        }
     }
 }
 

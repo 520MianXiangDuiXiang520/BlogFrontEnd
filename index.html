@@ -12,6 +12,7 @@
     // 结果由 src/utils/cache.js 按缓存 key 消费；任何异常都会回退为正常的 axios 请求
     (function () {
       try {
+        var I = window.__JB_INITIAL__ || {};
         var P = window.__JB_PREFETCH__ = {};
         var path = location.pathname;
         var get = function (u) {
@@ -21,15 +22,17 @@
           try { var v = JSON.parse(localStorage.getItem(k)); return v ? v : d; } catch (e) { return d; }
         };
         if (path === '/' || path === '/index.html') {
-          P['tags'] = get('/api/tag/list');
+          if (!I['tags']) P['tags'] = get('/api/tag/list');
           if (!/[?&]tag=/.test(location.search)) {
             var page = ls('cur_page', 1), size = ls('page_size', 15);
-            P['list:' + page + ':' + size + ':'] = get('/api/article/list?page=' + page + '&page_size=' + size);
+            var lk = 'list:' + page + ':' + size + ':';
+            if (!I[lk]) P[lk] = get('/api/article/list?page=' + page + '&page_size=' + size);
           }
         }
         var m = path.match(/^\/detail\/(\d+)\/?$/);
         if (m) {
-          P['detail:' + m[1]] = get('/api/article/detail/' + m[1]);
+          var dk = 'detail:' + m[1];
+          if (!I[dk]) P[dk] = get('/api/article/detail/' + m[1]);
         }
       } catch (e) { }
     })();

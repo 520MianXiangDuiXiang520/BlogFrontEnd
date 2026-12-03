@@ -230,6 +230,7 @@ onUnmounted(() => {
                 :noMermaid="!hasMermaid"
                 :noKatex="!hasKatex"
                 :noHighlight="!hasCodeBlock"
+                :noIconfont="true"
                 @onHtmlChanged="refreshCatalog"
             />
         </div>

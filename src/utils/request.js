@@ -1,4 +1,3 @@
-import axios from "axios";
 import { errorMsg } from "@/utils/msg";
 import { removeEmptyInObj } from "@/utils/common";
 
@@ -14,40 +13,63 @@ const debounceErr = debounce((msg) => {
     errorMsg(msg);
 }, 200);
 
-const instance = axios.create({
-    baseURL: "https://junebao.top/api",
-    headers: { "Content-Type": "application/json" },
-    withCredentials: true,
-    timeout: 60 * 1000, // 请求超时秒数
-});
+const BASE_URL = "/api";
+const DEFAULT_TIMEOUT = 60 * 1000;
 
-// 添加请求拦截器
-instance.interceptors.request.use(
-    function (config) {
-        // 在发送请求之前做些什么
-        config.params = removeEmptyInObj(config.params);
-        return config;
-    },
-    function (error) {
-        // 对请求错误做些什么
-        return Promise.reject(error);
-    }
-);
-
-// 添加响应拦截器
-instance.interceptors.response.use(
-    function (response) {
-        let appCode = response.data.code;
-        if (appCode != 200) {
-            debounceErr(response.data.msg);
+function buildUrl(path, params) {
+    const url = path.startsWith("http") ? path : BASE_URL + path;
+    if (!params) return url;
+    const cleaned = removeEmptyInObj(params);
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(cleaned)) {
+        if (v !== undefined && v !== null && v !== "") {
+            qs.append(k, String(v));
         }
-
-        return response.data;
-    },
-    function (error) {
-        debounceErr("server error: " + error.code);
-        return Promise.reject(error);
     }
-);
+    const query = qs.toString();
+    if (!query) return url;
+    return url + (url.includes("?") ? "&" : "?") + query;
+}
+
+async function request(method, path, { params, body } = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT);
+    try {
+        const init = {
+            method,
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+        };
+        if (body !== undefined) {
+            init.body = JSON.stringify(body);
+        }
+        const resp = await fetch(buildUrl(path, params), init);
+        if (!resp.ok) {
+            const err = new Error(`HTTP ${resp.status}`);
+            err.code = `ERR_HTTP_${resp.status}`;
+            throw err;
+        }
+        const data = await resp.json();
+        if (data && data.code != 200) {
+            debounceErr(data.msg);
+        }
+        return data;
+    } catch (error) {
+        debounceErr("server error: " + (error?.code || error?.name || "NETWORK"));
+        throw error;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+const instance = {
+    get(path, config = {}) {
+        return request("GET", path, { params: config?.params });
+    },
+    post(path, body = {}) {
+        return request("POST", path, { body });
+    },
+};
 
 export default instance;

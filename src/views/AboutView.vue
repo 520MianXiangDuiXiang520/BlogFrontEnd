@@ -57,6 +57,7 @@ onMounted(() => {
         :noMermaid="!features.hasMermaid"
         :noKatex="!features.hasKatex"
         :noHighlight="!features.hasCodeBlock"
+        :noIconfont="true"
       />
     </div>
   </main>

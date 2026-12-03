@@ -7,8 +7,36 @@ const cacheStore = new Map();
 const inflightStore = new Map();
 let detailPrefetched = false;
 
-// 消费 index.html 中提前发起的首屏请求（只用一次）；失败或非 200 时回退到正常请求，保持原有报错提示行为
-function takePrefetched(key, fetcher) {
+// 同步读取服务端内联的初始数据（只消费一次并写入内存缓存，实现零闪烁首屏）
+export function consumeInitialData(key, ttlMs) {
+  const init = typeof window !== 'undefined' ? window.__JB_INITIAL__ : null;
+  if (!init || !Object.prototype.hasOwnProperty.call(init, key)) {
+    return null;
+  }
+  const data = init[key];
+  delete init[key];
+  if (data && data.code === 200) {
+    cacheStore.set(key, { data, expiresAt: Date.now() + ttlMs });
+    return data;
+  }
+  return null;
+}
+
+export function consumeInitialArticleList(params) {
+  const key = `list:${params.page}:${params.page_size}:${params.tag ?? ''}`;
+  return consumeInitialData(key, LIST_TTL_MS);
+}
+
+export function consumeInitialTagList() {
+  return consumeInitialData('tags', TAGS_TTL_MS);
+}
+
+// 消费服务端内联初始数据或 index.html 提前发起的请求（只用一次）；失败或非 200 时回退正常请求
+function takePrefetched(key, ttlMs, fetcher) {
+  const initial = consumeInitialData(key, ttlMs);
+  if (initial) {
+    return Promise.resolve(initial);
+  }
   const store = typeof window !== 'undefined' ? window.__JB_PREFETCH__ : null;
   const prefetched = store && store[key];
   if (!prefetched) {
@@ -31,7 +59,7 @@ function getOrFetch(key, ttlMs, fetcher) {
     return inflight;
   }
 
-  const promise = takePrefetched(key, fetcher)
+  const promise = takePrefetched(key, ttlMs, fetcher)
     .then((res) => {
       if (res && res.code === 200) {
         cacheStore.set(key, { data: res, expiresAt: Date.now() + ttlMs });
